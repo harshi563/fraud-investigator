@@ -1,0 +1,14 @@
+# local environment and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+
+# secrets
+.env
+kaggle.json
+
+# datasets and database files are too big for Git (and Kaggle data can't be re-shared)
+data/raw/
+data/processed/
+*.duckdb
