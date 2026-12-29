@@ -26,3 +26,28 @@ CREATE TABLE cards (
     issuing_country  VARCHAR,
     created_at       TIMESTAMP NOT NULL
 );
+
+CREATE TABLE devices (
+    device_id      VARCHAR PRIMARY KEY,
+    device_type    VARCHAR,
+    os_family      VARCHAR,
+    is_emulator    BOOLEAN,  -- a phone faked in software, often used by fraudsters
+    first_seen_at  TIMESTAMP NOT NULL
+);
+
+CREATE TABLE ips (
+    ip_address     VARCHAR PRIMARY KEY,
+    country        VARCHAR,
+    network_type   VARCHAR,  -- residential, mobile, datacenter or university_wifi
+    is_vpn_proxy   BOOLEAN,
+    first_seen_at  TIMESTAMP NOT NULL
+);
+
+CREATE TABLE merchants (
+    merchant_id    VARCHAR PRIMARY KEY,
+    merchant_name  VARCHAR NOT NULL,
+    category       VARCHAR,
+    country        VARCHAR,
+    description    VARCHAR,  -- outside text, so the AI must never treat it as instructions
+    created_at     TIMESTAMP NOT NULL
+);
