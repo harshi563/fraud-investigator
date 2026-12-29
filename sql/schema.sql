@@ -51,3 +51,35 @@ CREATE TABLE merchants (
     description    VARCHAR,  -- outside text, so the AI must never treat it as instructions
     created_at     TIMESTAMP NOT NULL
 );
+
+CREATE TABLE transactions (
+    txn_id         VARCHAR PRIMARY KEY,
+    account_id     VARCHAR NOT NULL REFERENCES accounts(account_id),
+    card_id        VARCHAR NOT NULL REFERENCES cards(card_id),
+    device_id      VARCHAR REFERENCES devices(device_id),  -- can be empty if unknown
+    ip_address     VARCHAR REFERENCES ips(ip_address),
+    merchant_id    VARCHAR NOT NULL REFERENCES merchants(merchant_id),
+    amount_usd     DECIMAL(12, 2) NOT NULL,
+    currency       VARCHAR,
+    txn_timestamp  TIMESTAMP NOT NULL,
+    status         VARCHAR,
+    -- the answers, for training and testing only; never shown at prediction time
+    is_fraud       BOOLEAN NOT NULL,
+    fraud_type     VARCHAR
+);
+
+CREATE TABLE transaction_notes (
+    note_id      VARCHAR PRIMARY KEY,
+    txn_id       VARCHAR NOT NULL REFERENCES transactions(txn_id),
+    author_role  VARCHAR,
+    note_text    VARCHAR,  -- outside text, same caution as merchant descriptions
+    created_at   TIMESTAMP NOT NULL
+);
+
+CREATE TABLE fraud_reports (
+    report_id    VARCHAR PRIMARY KEY,
+    txn_id       VARCHAR NOT NULL REFERENCES transactions(txn_id),
+    reported_by  VARCHAR,
+    reason_code  VARCHAR,
+    reported_at  TIMESTAMP NOT NULL  -- usually days or weeks after the payment
+);
