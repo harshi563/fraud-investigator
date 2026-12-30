@@ -55,6 +55,55 @@ def make_cards(accounts_df, users_df):
             })
     return pd.DataFrame(cards)
 
+def random_2025_date():
+    return datetime(2025, 1, 1) + timedelta(days=random.randint(0, 364))
+
+
+def make_devices(count=800):
+    devices = []
+    for i in range(1, count + 1):
+        os_family = random.choice(["Android", "iOS", "Windows", "macOS"])
+        devices.append({
+            "device_id": f"D{i:04d}",
+            "device_type": "mobile" if os_family in ["Android", "iOS"] else "desktop",
+            "os_family": os_family,
+            "is_emulator": random.random() < 0.02,
+            "first_seen_at": random_2025_date(),
+        })
+    return pd.DataFrame(devices)
+
+
+def make_ips():
+    # very few university IPs, so lots of students will end up sharing each one
+    counts = {"residential": 500, "mobile": 100, "datacenter": 40, "university_wifi": 5}
+
+    ips = []
+    for network_type, count in counts.items():
+        for _ in range(count):
+            number = len(ips)
+            ips.append({
+                "ip_address": f"10.0.{number // 250}.{number % 250 + 1}",
+                "country": random.choice(["IN", "US", "GB", "SG"]),
+                "network_type": network_type,
+                "is_vpn_proxy": network_type == "datacenter" and random.random() < 0.7,
+                "first_seen_at": random_2025_date(),
+            })
+    return pd.DataFrame(ips)
+
+def make_merchants(count=100):
+    merchants = []
+    for i in range(1, count + 1):
+        category = random.choice(["grocery", "electronics", "travel", "gaming", "gift_cards"])
+        merchants.append({
+            "merchant_id": f"M{i:03d}",
+            "merchant_name": f"Shop {i}",
+            "category": category,
+            "country": random.choice(["IN", "US", "GB", "SG"]),
+            "description": f"Online {category.replace('_', ' ')} store",
+            "created_at": random_2025_date(),
+        })
+    return pd.DataFrame(merchants)
+
 if __name__ == "__main__":
     users_df = make_users()
     accounts_df = make_accounts(users_df)
@@ -63,3 +112,9 @@ if __name__ == "__main__":
     print(accounts_df.head())
     print(cards_df.head())
     print(len(users_df), "users,", len(accounts_df), "accounts,", len(cards_df), "cards")
+    
+    devices_df = make_devices()
+    ips_df = make_ips()
+    merchants_df = make_merchants()
+    print(len(devices_df), "devices,", len(ips_df), "ips,", len(merchants_df), "merchants")
+    print(ips_df["network_type"].value_counts())
