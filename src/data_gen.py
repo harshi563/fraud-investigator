@@ -104,6 +104,47 @@ def make_merchants(count=100):
         })
     return pd.DataFrame(merchants)
 
+def make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchants_df, count=4850):
+    spend = dict(zip(accounts_df["account_id"], accounts_df["avg_monthly_spend"]))
+
+    # give every account its own usual device
+    picked = random.sample(list(devices_df["device_id"]), len(accounts_df))
+    own_device = dict(zip(accounts_df["account_id"], picked))
+
+    ips_by_type = ips_df.groupby("network_type")["ip_address"].apply(list).to_dict()
+    usual_ip = {}
+    for account_id in accounts_df["account_id"]:
+        network = random.choices(["residential", "mobile", "university_wifi"], weights=[65, 25, 10])[0]
+        usual_ip[account_id] = random.choice(ips_by_type[network])
+
+    cards = list(cards_df.itertuples())
+    merchant_ids = list(merchants_df["merchant_id"])
+
+    payments = []
+    for _ in range(count):
+        card = random.choice(cards)
+        ip = usual_ip[card.account_id]
+        # some honest people use a VPN too
+        if random.random() < 0.03:
+            ip = random.choice(ips_by_type["datacenter"])
+
+        payments.append({
+            "account_id": card.account_id,
+            "card_id": card.card_id,
+            "device_id": own_device[card.account_id],
+            "ip_address": ip,
+            "merchant_id": random.choice(merchant_ids),
+            # mostly small amounts, sometimes a big one
+            "amount_usd": round(spend[card.account_id] / 20 * random.lognormvariate(0, 0.6), 2),
+            "currency": "USD",
+            # starts in April 2026, after every account and card exists
+            "txn_timestamp": datetime(2026, 4, 1) + timedelta(seconds=random.randint(0, 183 * 86400)),
+            "status": "approved",
+            "is_fraud": False,
+            "fraud_type": None,
+        })
+    return pd.DataFrame(payments)
+
 if __name__ == "__main__":
     users_df = make_users()
     accounts_df = make_accounts(users_df)
@@ -112,9 +153,13 @@ if __name__ == "__main__":
     print(accounts_df.head())
     print(cards_df.head())
     print(len(users_df), "users,", len(accounts_df), "accounts,", len(cards_df), "cards")
-    
+
     devices_df = make_devices()
     ips_df = make_ips()
     merchants_df = make_merchants()
     print(len(devices_df), "devices,", len(ips_df), "ips,", len(merchants_df), "merchants")
     print(ips_df["network_type"].value_counts())
+
+    normal_df = make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchants_df)
+    print(normal_df.head())
+    print(len(normal_df), "normal payments")
