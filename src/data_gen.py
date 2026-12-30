@@ -145,6 +145,64 @@ def make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchant
         })
     return pd.DataFrame(payments)
 
+def make_payment(card, device_id, ip, merchant_id, amount, when, fraud_type):
+    return {
+        "account_id": card.account_id,
+        "card_id": card.card_id,
+        "device_id": device_id,
+        "ip_address": ip,
+        "merchant_id": merchant_id,
+        "amount_usd": round(amount, 2),
+        "currency": "USD",
+        "txn_timestamp": when,
+        "status": "approved",
+        "is_fraud": True,
+        "fraud_type": fraud_type,
+    }
+
+
+def make_fraud_transactions(normal_df, accounts_df, cards_df, devices_df, ips_df, merchants_df):
+    spend = dict(zip(accounts_df["account_id"], accounts_df["avg_monthly_spend"]))
+    cards = list(cards_df.itertuples())
+    merchant_ids = list(merchants_df["merchant_id"])
+    home_ips = list(ips_df[ips_df["network_type"].isin(["residential", "mobile"])]["ip_address"])
+    # devices that no honest payment has used
+    new_devices = list(devices_df[~devices_df["device_id"].isin(normal_df["device_id"])]["device_id"])
+
+    payments = []
+
+    # spread the cases over the six months, so early and late data both have fraud
+    for ring in range(10):
+        start = datetime(2026, 4, 1) + timedelta(days=ring * 18 + random.randint(0, 10))
+        device_id = random.choice(new_devices)
+        ip = random.choice(home_ips)
+        members = random.sample(cards, 4)
+        for i in range(8):
+            when = start + timedelta(minutes=random.randint(0, 3 * 24 * 60))
+            payments.append(make_payment(members[i % 4], device_id, ip, random.choice(merchant_ids),
+                                         random.uniform(20, 300), when, "fraud_ring"))
+
+    for case in range(14):
+        start = datetime(2026, 4, 1) + timedelta(days=case * 13 + random.randint(0, 8),
+                                                 hours=random.randint(0, 23))
+        card = random.choice(cards)
+        device_id = random.choice(new_devices)
+        ip = random.choice(home_ips)
+        for i in range(5):
+            amount = spend[card.account_id] / 20 * random.uniform(2, 8)
+            when = start + timedelta(minutes=i * random.randint(2, 10))
+            payments.append(make_payment(card, device_id, ip, random.choice(merchant_ids),
+                                         amount, when, "account_takeover"))
+
+    return pd.DataFrame(payments)
+
+
+def combine_payments(normal_df, fraud_df):
+    all_df = pd.concat([normal_df, fraud_df]).sort_values("txn_timestamp").reset_index(drop=True)
+    # number them after sorting, so the ID doesn't give away which ones are fraud
+    all_df.insert(0, "txn_id", [f"T{i:05d}" for i in range(1, len(all_df) + 1)])
+    return all_df
+
 if __name__ == "__main__":
     users_df = make_users()
     accounts_df = make_accounts(users_df)
@@ -163,3 +221,8 @@ if __name__ == "__main__":
     normal_df = make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchants_df)
     print(normal_df.head())
     print(len(normal_df), "normal payments")
+
+    fraud_df = make_fraud_transactions(normal_df, accounts_df, cards_df, devices_df, ips_df, merchants_df)
+    transactions_df = combine_payments(normal_df, fraud_df)
+    print(len(transactions_df), "payments in total")
+    print(transactions_df["fraud_type"].value_counts())
