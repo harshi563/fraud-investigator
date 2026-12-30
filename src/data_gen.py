@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
+from src.db import build_database
+
 # same seed = same fake data on every run
 random.seed(42)
 
@@ -203,6 +205,15 @@ def combine_payments(normal_df, fraud_df):
     all_df.insert(0, "txn_id", [f"T{i:05d}" for i in range(1, len(all_df) + 1)])
     return all_df
 
+def save_to_database(tables):
+    con = build_database()
+    # order matters: a row can only point to rows that are already saved
+    for name, df in tables.items():
+        con.execute(f"INSERT INTO {name} BY NAME SELECT * FROM df")
+        count = con.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]
+        print(name, count)
+    con.close()
+
 if __name__ == "__main__":
     users_df = make_users()
     accounts_df = make_accounts(users_df)
@@ -226,3 +237,13 @@ if __name__ == "__main__":
     transactions_df = combine_payments(normal_df, fraud_df)
     print(len(transactions_df), "payments in total")
     print(transactions_df["fraud_type"].value_counts())
+
+    save_to_database({
+        "users": users_df,
+        "accounts": accounts_df,
+        "cards": cards_df,
+        "devices": devices_df,
+        "ips": ips_df,
+        "merchants": merchants_df,
+        "transactions": transactions_df,
+    })
