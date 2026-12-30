@@ -1,14 +1,25 @@
--- how many times was this card used in the 24 hours before this payment?
+-- past-only features: each one looks only at payments before the current one
 SELECT
     txn_id,
     card_id,
+    account_id,
     txn_timestamp,
+    amount_usd,
+
+    -- times this card was used in the previous 24 hours
     COUNT(*) OVER (
         PARTITION BY card_id
         ORDER BY txn_timestamp
-        -- stop just before now, so a payment never counts itself
         RANGE BETWEEN INTERVAL 24 HOURS PRECEDING
               AND INTERVAL 1 MICROSECOND PRECEDING
-    ) AS card_txns_24h
+    ) AS card_txns_24h,
+
+    -- this amount divided by the account's earlier average
+    amount_usd / AVG(amount_usd) OVER (
+        PARTITION BY account_id
+        ORDER BY txn_timestamp
+        RANGE BETWEEN UNBOUNDED PRECEDING
+              AND INTERVAL 1 MICROSECOND PRECEDING
+    ) AS amount_vs_usual
 FROM transactions
 ORDER BY txn_timestamp, txn_id
