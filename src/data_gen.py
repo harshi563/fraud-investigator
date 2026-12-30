@@ -113,6 +113,12 @@ def make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchant
     picked = random.sample(list(devices_df["device_id"]), len(accounts_df))
     own_device = dict(zip(accounts_df["account_id"], picked))
 
+    # some honest people get a new device, so a new device alone doesn't mean fraud
+    spare = list(devices_df[~devices_df["device_id"].isin(picked)]["device_id"])
+    switchers = random.sample(list(accounts_df["account_id"]), 60)
+    new_device = dict(zip(switchers, random.sample(spare, 60)))
+    switch_date = {a: datetime(2026, 4, 1) + timedelta(days=random.randint(0, 182)) for a in switchers}
+
     ips_by_type = ips_df.groupby("network_type")["ip_address"].apply(list).to_dict()
     usual_ip = {}
     for account_id in accounts_df["account_id"]:
@@ -130,17 +136,22 @@ def make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchant
         if random.random() < 0.03:
             ip = random.choice(ips_by_type["datacenter"])
 
+        # starts in April 2026, after every account and card exists
+        when = datetime(2026, 4, 1) + timedelta(seconds=random.randint(0, 183 * 86400))
+        device_id = own_device[card.account_id]
+        if card.account_id in new_device and when >= switch_date[card.account_id]:
+            device_id = new_device[card.account_id]
+
         payments.append({
             "account_id": card.account_id,
             "card_id": card.card_id,
-            "device_id": own_device[card.account_id],
+            "device_id": device_id,
             "ip_address": ip,
             "merchant_id": random.choice(merchant_ids),
             # mostly small amounts, sometimes a big one
             "amount_usd": round(spend[card.account_id] / 20 * random.lognormvariate(0, 0.6), 2),
             "currency": "USD",
-            # starts in April 2026, after every account and card exists
-            "txn_timestamp": datetime(2026, 4, 1) + timedelta(seconds=random.randint(0, 183 * 86400)),
+            "txn_timestamp": when,
             "status": "approved",
             "is_fraud": False,
             "fraud_type": None,
