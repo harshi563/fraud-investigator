@@ -20,6 +20,14 @@ SELECT
         ORDER BY txn_timestamp
         RANGE BETWEEN UNBOUNDED PRECEDING
               AND INTERVAL 1 MICROSECOND PRECEDING
-    ) AS amount_vs_usual
+    ) AS amount_vs_usual,
+
+    -- earlier payments by this account on this device, 0 means it is new
+    COUNT(*) OVER (
+        PARTITION BY account_id, device_id
+        ORDER BY txn_timestamp
+        RANGE BETWEEN UNBOUNDED PRECEDING
+              AND INTERVAL 1 MICROSECOND PRECEDING
+    ) AS times_device_used
 FROM transactions
 ORDER BY txn_timestamp, txn_id
