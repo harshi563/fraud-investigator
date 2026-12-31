@@ -113,7 +113,12 @@ def make_normal_transactions(accounts_df, cards_df, devices_df, ips_df, merchant
     picked = random.sample(list(devices_df["device_id"]), len(accounts_df))
     own_device = dict(zip(accounts_df["account_id"], picked))
 
-    # some honest people get a new device, so a new device alone doesn't mean fraud
+    # families share a computer, so two accounts can have the same device
+    family = random.sample(list(accounts_df["account_id"]), 80)
+    for first, second in zip(family[:40], family[40:]):
+        own_device[second] = own_device[first]
+
+    # some people get a new device, so a new device alone doesn't mean fraud
     spare = list(devices_df[~devices_df["device_id"].isin(picked)]["device_id"])
     switchers = random.sample(list(accounts_df["account_id"]), 60)
     new_device = dict(zip(switchers, random.sample(spare, 60)))
