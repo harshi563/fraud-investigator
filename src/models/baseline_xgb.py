@@ -1,3 +1,4 @@
+from itertools import product
 import duckdb
 from sklearn.metrics import average_precision_score, roc_auc_score
 from xgboost import XGBClassifier
@@ -24,6 +25,17 @@ def split_by_time(df):
     test = df[df["txn_timestamp"] > second_cut]
     return train, val, test
 
+def tune_model(train, val, columns):
+    best_model, best_score = None, 0
+    for depth, rate, weight in product([2, 3, 4], [0.03, 0.1], [1, 5]):
+        # weight above 1 makes missing a fraud case cost more
+        model = XGBClassifier(n_estimators=100, max_depth=depth, learning_rate=rate,
+                              scale_pos_weight=weight, random_state=42)
+        model.fit(train[columns], train["is_fraud"])
+        score = average_precision_score(val["is_fraud"], model.predict_proba(val[columns])[:, 1])
+        if score > best_score:
+            best_model, best_score = model, score
+    return best_model, best_score
 
 if __name__ == "__main__":
     train, val, test = split_by_time(load_data())
@@ -31,13 +43,16 @@ if __name__ == "__main__":
     for name, part in [("train", train), ("val", val), ("test", test)]:
         print(name, len(part), "payments,", part["is_fraud"].sum(), "fraud")
 
-        # same model with and without the graph feature, so the comparison is fair
+    # same settings are tried with and without the graph feature, so the comparison is fair
     for name, columns in [("without graph", FEATURES), ("with graph", FEATURES + [GRAPH_FEATURE])]:
-        model = XGBClassifier(n_estimators=100, max_depth=3, learning_rate=0.1, random_state=42)
-        model.fit(train[columns], train["is_fraud"])
-
         # the test part stays untouched until we finish changing the model
+        model, score = tune_model(train, val, columns)
         scores = model.predict_proba(val[columns])[:, 1]
+
         print(name)
-        print("  val PR-AUC:", round(average_precision_score(val["is_fraud"], scores), 3))
+        print("  val PR-AUC:", round(score, 3))
         print("  val ROC-AUC:", round(roc_auc_score(val["is_fraud"], scores), 3))
+        print("  depth:", model.get_params()["max_depth"],
+              "rate:", model.get_params()["learning_rate"],
+              "weight:", model.get_params()["scale_pos_weight"])
+        
