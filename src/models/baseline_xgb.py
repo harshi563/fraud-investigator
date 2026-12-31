@@ -1,3 +1,5 @@
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import brier_score_loss
 from itertools import product
 import duckdb
 from sklearn.metrics import average_precision_score, roc_auc_score
@@ -37,6 +39,11 @@ def tune_model(train, val, columns):
             best_model, best_score = model, score
     return best_model, best_score
 
+def calibrate(model, val, columns):
+    # Platt scaling: a small second model that turns raw scores into better probabilities
+    raw = model.predict(val[columns], output_margin=True).reshape(-1, 1)
+    return LogisticRegression().fit(raw, val["is_fraud"])
+
 if __name__ == "__main__":
     train, val, test = split_by_time(load_data())
 
@@ -56,3 +63,8 @@ if __name__ == "__main__":
               "rate:", model.get_params()["learning_rate"],
               "weight:", model.get_params()["scale_pos_weight"])
         
+        platt = calibrate(model, val, columns)
+        raw = model.predict(val[columns], output_margin=True).reshape(-1, 1)
+        calibrated = platt.predict_proba(raw)[:, 1]
+        print("  Brier before:", round(brier_score_loss(val["is_fraud"], scores), 4))
+        print("  Brier after:", round(brier_score_loss(val["is_fraud"], calibrated), 4))
