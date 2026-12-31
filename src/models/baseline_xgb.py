@@ -3,7 +3,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from xgboost import XGBClassifier
 
 FEATURES = ["amount_usd", "card_txns_24h", "amount_vs_usual", "times_device_used"]
-
+GRAPH_FEATURE = "other_cards_on_device"
 
 def load_data():
     con = duckdb.connect("data/processed/fraud.duckdb", read_only=True)
@@ -31,11 +31,13 @@ if __name__ == "__main__":
     for name, part in [("train", train), ("val", val), ("test", test)]:
         print(name, len(part), "payments,", part["is_fraud"].sum(), "fraud")
 
-    model = XGBClassifier(n_estimators=100, max_depth=3, learning_rate=0.1, random_state=42)
-    model.fit(train[FEATURES], train["is_fraud"])
+        # same model with and without the graph feature, so the comparison is fair
+    for name, columns in [("without graph", FEATURES), ("with graph", FEATURES + [GRAPH_FEATURE])]:
+        model = XGBClassifier(n_estimators=100, max_depth=3, learning_rate=0.1, random_state=42)
+        model.fit(train[columns], train["is_fraud"])
 
-    # the test part stays untouched until we finish changing the model
-    scores = model.predict_proba(val[FEATURES])[:, 1]
-    print("val PR-AUC:", round(average_precision_score(val["is_fraud"], scores), 3))
-    print("val ROC-AUC:", round(roc_auc_score(val["is_fraud"], scores), 3))
-    print("val fraud rate:", round(val["is_fraud"].mean(), 3))
+        # the test part stays untouched until we finish changing the model
+        scores = model.predict_proba(val[columns])[:, 1]
+        print(name)
+        print("  val PR-AUC:", round(average_precision_score(val["is_fraud"], scores), 3))
+        print("  val ROC-AUC:", round(roc_auc_score(val["is_fraud"], scores), 3))

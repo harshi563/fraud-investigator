@@ -28,6 +28,12 @@ SELECT
         ORDER BY txn_timestamp
         RANGE BETWEEN UNBOUNDED PRECEDING
               AND INTERVAL 1 MICROSECOND PRECEDING
-    ) AS times_device_used
-FROM transactions
+    ) AS times_device_used,
+
+    -- graph link: other cards that used this device earlier
+    (SELECT COUNT(DISTINCT p.card_id) FROM transactions p
+     WHERE p.device_id = t.device_id
+       AND p.card_id <> t.card_id
+       AND p.txn_timestamp < t.txn_timestamp) AS other_cards_on_device
+FROM transactions t
 ORDER BY txn_timestamp, txn_id
