@@ -1,9 +1,11 @@
+import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss
 from itertools import product
 import duckdb
 from sklearn.metrics import average_precision_score, roc_auc_score
 from xgboost import XGBClassifier
+from sklearn.metrics import roc_curve
 
 FEATURES = ["amount_usd", "card_txns_24h", "amount_vs_usual", "times_device_used"]
 GRAPH_FEATURE = "other_cards_on_device"
@@ -44,27 +46,51 @@ def calibrate(model, val, columns):
     raw = model.predict(val[columns], output_margin=True).reshape(-1, 1)
     return LogisticRegression().fit(raw, val["is_fraud"])
 
+def recall_at(y, probs, max_false_alarms):
+    false_alarm_rate, recall, _ = roc_curve(y, probs)
+    return recall[false_alarm_rate <= max_false_alarms].max()
+
+
+def calibration_error(y, probs):
+    # ECE: in each score group, compare the average score with the real fraud rate
+    groups = np.minimum((probs * 10).astype(int), 9)
+    error = 0
+    for group in range(10):
+        rows = groups == group
+        if rows.any():
+            error += rows.mean() * abs(y[rows].mean() - probs[rows].mean())
+    return error
+
+
+def bootstrap_gain(y, without_graph, with_graph):
+    # re-pick the test rows 1000 times to see how much the gain could move by luck
+    rng = np.random.default_rng(42)
+    gains = []
+    for _ in range(1000):
+        rows = rng.integers(0, len(y), len(y))
+        gains.append(average_precision_score(y[rows], with_graph[rows])
+                     - average_precision_score(y[rows], without_graph[rows]))
+    return np.percentile(gains, [2.5, 97.5])
+
 if __name__ == "__main__":
     train, val, test = split_by_time(load_data())
+    y = test["is_fraud"].to_numpy().astype(int)
+    test_probs = {}
 
-    for name, part in [("train", train), ("val", val), ("test", test)]:
-        print(name, len(part), "payments,", part["is_fraud"].sum(), "fraud")
-
-    # same settings are tried with and without the graph feature, so the comparison is fair
     for name, columns in [("without graph", FEATURES), ("with graph", FEATURES + [GRAPH_FEATURE])]:
-        # the test part stays untouched until we finish changing the model
-        model, score = tune_model(train, val, columns)
-        scores = model.predict_proba(val[columns])[:, 1]
+        model, _ = tune_model(train, val, columns)
+        platt = calibrate(model, val, columns)
+        raw = model.predict(test[columns], output_margin=True).reshape(-1, 1)
+        probs = platt.predict_proba(raw)[:, 1]
+        test_probs[name] = probs
 
         print(name)
-        print("  val PR-AUC:", round(score, 3))
-        print("  val ROC-AUC:", round(roc_auc_score(val["is_fraud"], scores), 3))
-        print("  depth:", model.get_params()["max_depth"],
-              "rate:", model.get_params()["learning_rate"],
-              "weight:", model.get_params()["scale_pos_weight"])
-        
-        platt = calibrate(model, val, columns)
-        raw = model.predict(val[columns], output_margin=True).reshape(-1, 1)
-        calibrated = platt.predict_proba(raw)[:, 1]
-        print("  Brier before:", round(brier_score_loss(val["is_fraud"], scores), 4))
-        print("  Brier after:", round(brier_score_loss(val["is_fraud"], calibrated), 4))
+        print("  test PR-AUC:", round(average_precision_score(y, probs), 3))
+        print("  test ROC-AUC:", round(roc_auc_score(y, probs), 3))
+        print("  recall at 1% false alarms:", round(recall_at(y, probs, 0.01), 3))
+        print("  recall at 5% false alarms:", round(recall_at(y, probs, 0.05), 3))
+        print("  Brier:", round(brier_score_loss(y, probs), 4))
+        print("  ECE:", round(calibration_error(y, probs), 4))
+
+    low, high = bootstrap_gain(y, test_probs["without graph"], test_probs["with graph"])
+    print("PR-AUC gain from graph, 95% range:", round(low, 3), "to", round(high, 3))
